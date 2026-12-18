@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FUTVE Live | Transmisión en Vivo y Marcador</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter y Oswald para números deportivos -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #090d16;
+            color: #f8fafc;
+        }
+        .font-score {
+            font-family: 'Oswald', sans-serif;
+        }
+        .mirror-mode {
+            transform: scaleX(-1);
+        }
+        /* Animación de pulso para indicador EN VIVO */
+        @keyframes livePulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.9); }
+        }
+        .live-dot {
+            animation: livePulse 1.5s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-emerald-500/30 selection:text-emerald-200">
+
+    <!-- Barra Superior de Navegación -->
+    <header class="w-full bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+            <!-- Logo / Título -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center text-white font-bold shadow-lg shadow-emerald-500/20">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <path d="M12 6l3 4-1.5 4.5h-3L9 10l3-4z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <span class="font-extrabold tracking-tight text-white text-base sm:text-lg">FUTVE <span class="text-emerald-400">LIVE</span></span>
+                    <span class="hidden sm:inline-block text-xs text-slate-400 ml-2 border-l border-slate-700 pl-2">Señal Oficial & Marcador</span>
+                </div>
+            </div>
+
+            <!-- Selector de Vista: Ver En Vivo vs Zona de Grabación/Control -->
+            <nav class="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
+                <button id="tabViewer" onclick="switchSection('viewer')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-emerald-600 text-white shadow-sm cursor-pointer">
+                    Ver En Vivo
+                </button>
+                <button id="tabProducer" onclick="switchSection('producer')" class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer">
+                    <svg id="lockIcon" class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"></path>
+                    </svg>
+                    <span>Grabar / Control</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Notificación flotante / Alertas personalizadas -->
+    <div id="toastNotification" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-slate-800 border border-slate-700 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 transition-all">
+        <span id="toastDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 flex-shrink-0"></span>
+        <p id="toastText" class="text-xs sm:text-sm font-medium"></p>
+    </div>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="flex-grow w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-6">
+
+        <!-- =====================================================================
+             SECCIÓN 1: REPRODUCTOR EN VIVO (Siempre visible en modo Ver o Producción)
+             ===================================================================== -->
+        <section id="liveStageSection" class="w-full flex flex-col gap-4">
+            
+            <!-- Marco del Video 16:9 con Marcador en la Esquina Superior Izquierda -->
+            <div class="relative w-full aspect-video bg-slate-950 rounded-2xl sm:rounded-3xl overflow-hidden border border-slate-800 shadow-2xl">
+                
+                <!-- 3. MARCADOR DE GOLES EN LA ESQUINA SUPERIOR IZQUIERDA -->
+                <div id="scoreboardOverlay" class="absolute top-3 left-3 sm:top-5 sm:left-5 z-20 flex items-stretch rounded-xl overflow-hidden shadow-2xl border border-white/15 backdrop-blur-md bg-slate-950/85 select-none">
+                    <!-- Badge EN VIVO -->
+                    <div id="liveBadgeOverlay" class="bg-rose-600 px-2 sm:px-2.5 flex flex-col items-center justify-center text-white">
+                        <span class="w-2 h-2 rounded-full bg-white live-dot mb-0.5"></span>
+                        <span class="text-[9px] sm:text-[10px] font-extrabold tracking-wider uppercase leading-none">VIVO</span>
+                    </div>
+
+                    <!-- Equipo Local -->
+                    <div class="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-900/90">
+                        <span id="homeColorBar" class="w-1.5 h-5 sm:h-6 rounded-full bg-red-600"></span>
+                        <span id="displayHomeName" class="font-bold text-xs sm:text-sm tracking-wide uppercase text-white">LOC</span>
+                    </div>
+
+                    <!-- Goles Local y Visitante -->
+                    <div class="flex items-center bg-white text-slate-950 px-2.5 sm:px-3.5 py-1 font-score text-lg sm:text-2xl font-bold tracking-tight">
+                        <span id="displayHomeScore">0</span>
+                        <span class="mx-1 sm:mx-1.5 text-slate-400 text-sm sm:text-lg">-</span>
+                        <span id="displayAwayScore">0</span>
+                    </div>
+
+                    <!-- Equipo Visitante -->
+                    <div class="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-900/90">
+                        <span id="displayAwayName" class="font-bold text-xs sm:text-sm tracking-wide uppercase text-white">VIS</span>
+                        <span id="awayColorBar" class="w-1.5 h-5 sm:h-6 rounded-full bg-blue-600"></span>
+                    </div>
+
+                    <!-- Minuto / Tiempo del Partido -->
+                    <div class="flex items-center px-2 sm:px-3 py-1.5 bg-emerald-950/90 border-l border-white/10 text-emerald-400 font-mono text-xs sm:text-sm font-bold">
+                        <span id="displayMatchTime">00:00</span>
+                    </div>
+                </div>
+
+                <!-- Indicador de Grabación Activa (Esquina Superior Derecha) -->
+                <div id="recordingIndicator" class="hidden absolute top-3 right-3 sm:top-5 sm:right-5 z-20 items-center gap-2 px-3 py-1.5 rounded-full bg-rose-600/90 backdrop-blur-md text-white text-xs font-bold shadow-lg">
+                    <span class="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
+                    <span id="recTimerText">REC 00:00</span>
+                </div>
+
+                <!-- Video de Cámara en Vivo (Local / Productor) -->
+                <video id="liveVideoElement" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+
+                <!-- Canvas de Cámara Virtual / Señal Simulada -->
+                <canvas id="virtualStreamCanvas" class="hidden w-full h-full object-cover"></canvas>
+
+                <!-- Imagen recibida en tiempo real (Para espectadores remotos) -->
+                <img id="remoteStreamFrame" alt="Señal en vivo" class="hidden w-full h-full object-cover" />
+
+                <!-- Pantalla de Espera cuando aún no ha empezado la transmisión -->
+                <div id="offlinePlaceholder" class="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 to-slate-950">
+                    <div class="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center mb-4 text-emerald-400">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z"></path>
+                        </svg>
+                    </div>
+                    <h2 class="text-base sm:text-xl font-bold text-white">Esperando señal de transmisión...</h2>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-1.5 max-w-md">
+                        El marcador superior izquierdo está conectado en tiempo real. Si eres el administrador del partido, entra en <strong class="text-emerald-400">Grabar / Control</strong> para iniciar la cámara.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Barra Inferior del Reproductor (Información del Partido y Enlace a página externa) -->
+            <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span id="streamStatusPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 uppercase">En Espera</span>
+                        <h3 id="matchTitleDisplay" class="font-bold text-sm sm:text-base text-white">Partido en Vivo • Liga FUTVE</h3>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1">Sincronizado automáticamente con el marcador de goles.</p>
+                </div>
+
+                <!-- Botón para abrir o vincular tu página externa de GitHub Pages -->
+                <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <a href="https://valladaresangel339-prog.github.io/Futve/" target="_blank" rel="noopener noreferrer" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors">
+                        <span>Abrir Web Marcador FUTVE</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"></path>
+                        </svg>
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             SECCIÓN 2: PANEL PROTEGIDO POR CONTRASEÑA (Grabar En Vivo y Controlar Goles)
+             ===================================================================== -->
+        <section id="producerSection" class="hidden flex-col gap-6">
+            
+            <!-- Pantalla de Bloqueo con Contraseña (23450956) -->
+            <div id="passwordGate" class="max-w-md mx-auto w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+                <div class="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"></path>
+                    </svg>
+                </div>
+                <h2 class="text-lg sm:text-xl font-bold text-white">Acceso de Grabación y Control</h2>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1.5">Ingresa la contraseña de administrador para activar la cámara, grabar el en vivo y actualizar los goles.</p>
+
+                <form onsubmit="verifyPassword(event)" class="mt-6 flex flex-col gap-3">
+                    <input id="passwordInput" type="password" inputmode="numeric" placeholder="Ingresa la contraseña..." class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-center text-lg tracking-widest text-white focus:outline-none focus:border-emerald-500 transition-colors" required />
+                    <p id="passwordError" class="hidden text-xs text-rose-400 font-medium">Contraseña incorrecta. Inténtalo de nuevo.</p>
+                    <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition-all cursor-pointer">
+                        Desbloquear Panel
+                    </button>
+                </form>
+            </div>
+
+            <!-- Panel Desbloqueado de Producción (Cámara + Grabación + Marcador) -->
+            <div id="unlockedStudio" class="hidden grid-cols-1 lg:grid-cols-2 gap-6">
+                
+                <!-- Tarjeta A: Control de Cámara y Grabación En Vivo -->
+                <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-bold text-base text-white flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                                Cámara y Grabación del En Vivo
+                            </h3>
+                            <button onclick="lockPanel()" class="text-xs text-slate-400 hover:text-rose-400 underline cursor-pointer">Bloquear</button>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <!-- Encender / Apagar Cámara -->
+                            <button id="btnStartCam" onclick="toggleBroadcastCamera()" class="col-span-2 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"></path>
+                                </svg>
+                                <span id="btnStartCamText">Iniciar Cámara En Vivo</span>
+                            </button>
+
+                            <!-- Cambiar Lente Frontal/Trasera -->
+                            <button id="btnFlipCam" onclick="flipBroadcastCamera()" disabled class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"></path>
+                                </svg>
+                                <span>Voltear Cámara</span>
+                            </button>
+
+                            <!-- Botón Grabar Video (Con el marcador incrustado) -->
+                            <button id="btnRecordLive" onclick="toggleRecording()" disabled class="py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer">
+                                <span class="w-2.5 h-2.5 rounded-full bg-white"></span>
+                                <span id="btnRecordText">Grabar En Vivo</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Enlace de descarga si se grabó un video -->
+                    <div id="downloadRecordingBox" class="hidden p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-700/50 flex items-center justify-between gap-3">
+                        <div class="text-xs">
+                            <p class="font-bold text-emerald-300">¡Grabación lista!</p>
+                            <p class="text-emerald-400/80">Incluye el marcador en la esquina.</p>
+                        </div>
+                        <a id="downloadVideoLink" download="partido-futve-en-vivo.webm" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors cursor-pointer">
+                            Descargar Video
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Tarjeta B: Control del Marcador de Goles (Sincronizado en tiempo real) -->
+                <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 sm:p-6 flex flex-col gap-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-bold text-base text-white">Control del Marcador de Goles</h3>
+                        <button onclick="resetMatch()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 transition-colors cursor-pointer">
+                            Reiniciar 0-0
+                        </button>
+                    </div>
+
+                    <!-- Nombres de Equipos y Goles -->
+                    <div class="grid grid-cols-2 gap-4">
+                        <!-- Local -->
+                        <div class="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex flex-col items-center gap-2">
+                            <input id="inputHomeName" type="text" maxlength="5" value="LOC" oninput="syncScoreboardFromInputs()" class="w-20 text-center font-bold uppercase text-sm bg-slate-900 border border-slate-700 rounded-lg py-1 text-white focus:border-emerald-500 focus:outline-none" />
+                            <div class="flex items-center gap-3 my-1">
+                                <button onclick="changeGoals('home', -1)" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-lg text-white cursor-pointer">-</button>
+                                <span id="adminHomeScore" class="font-score text-3xl font-bold text-white w-8 text-center">0</span>
+                                <button onclick="changeGoals('home', 1)" class="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-lg text-white cursor-pointer">+1</button>
+                            </div>
+                            <span class="text-[11px] text-slate-400">Goles Local</span>
+                        </div>
+
+                        <!-- Visitante -->
+                        <div class="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 flex flex-col items-center gap-2">
+                            <input id="inputAwayName" type="text" maxlength="5" value="VIS" oninput="syncScoreboardFromInputs()" class="w-20 text-center font-bold uppercase text-sm bg-slate-900 border border-slate-700 rounded-lg py-1 text-white focus:border-emerald-500 focus:outline-none" />
+                            <div class="flex items-center gap-3 my-1">
+                                <button onclick="changeGoals('away', -1)" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-lg text-white cursor-pointer">-</button>
+                                <span id="adminAwayScore" class="font-score text-3xl font-bold text-white w-8 text-center">0</span>
+                                <button onclick="changeGoals('away', 1)" class="w-9 h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-lg text-white cursor-pointer">+1</button>
+                            </div>
+                            <span class="text-[11px] text-slate-400">Goles Visitante</span>
+                        </div>
+                    </div>
+
+                    <!-- Control del Cronómetro del Partido -->
+                    <div class="bg-slate-950 p-3 rounded-2xl border border-slate-800 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-slate-400">Tiempo:</span>
+                            <span id="adminTimerDisplay" class="font-mono font-bold text-emerald-400 text-sm">00:00</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button id="btnToggleClock" onclick="toggleMatchClock()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+                                Iniciar Reloj
+                            </button>
+                            <button onclick="resetMatchClock()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer">
+                                00:00
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Canvas oculto usado para mezclar el video + el marcador de la esquina al grabar y transmitir -->
+        <canvas id="compositorCanvas" class="hidden" width="1280" height="720"></canvas>
+
+    </main>
+
+    <footer class="w-full py-4 text-center text-xs text-slate-500 border-t border-slate-900">
+        FUTVE Live Studio • Transmisión y Marcador Conectados
+    </footer>
+
+    <!-- Lógica de Sincronización en Tiempo Real (Firebase + Canal Local) y Grabación -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Contraseña solicitada para la sección de grabación
+        const ADMIN_PASSCODE = "23450956";
+
+        // Estado global del partido y la transmisión
+        let matchState = {
+            homeName: "LOC",
+            awayName: "VIS",
+            homeScore: 0,
+            awayScore: 0,
+            seconds: 0,
+            clockRunning: false,
+            isLive: false,
+            frameData: null,
+            updatedAt: Date.now()
+        };
+
+        let isUnlocked = false;
+        let isBroadcasting = false;
+        let isVirtualCam = false;
+        let facingMode = "environment"; // Por defecto cámara trasera para grabar partidos
+        let mediaStream = null;
+        let compositorAnimId = null;
+        let frameBroadcastInterval = null;
+        let clockInterval = null;
+
+        // Variables de grabación (MediaRecorder)
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        let isRecording = false;
+        let recSeconds = 0;
+        let recTimerInterval = null;
+
+        // Referencias DOM
+        const liveVideoElement = document.getElementById("liveVideoElement");
+        const virtualStreamCanvas = document.getElementById("virtualStreamCanvas");
+        const remoteStreamFrame = document.getElementById("remoteStreamFrame");
+        const offlinePlaceholder = document.getElementById("offlinePlaceholder");
+        const compositorCanvas = document.getElementById("compositorCanvas");
+
+        // Canal de sincronización instantánea entre pestañas del mismo navegador
+        const localChannel = new BroadcastChannel("futve_live_sync");
+        localChannel.onmessage = (event) => {
+            if (event.data && !isBroadcasting) {
+                applyRemoteState(event.data);
+            }
+        };
+
+        // Configuración de nube para sincronizar entre distintos dispositivos en vivo
+        let db = null;
+        let liveDocRef = null;
+        let currentUser = null;
+
+        async function initCloudSync() {
+            try {
+                if (typeof __firebase_config !== "undefined" && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    const appId = typeof __app_id !== "undefined" ? __app_id : "futve-live-default";
+                    const app = initializeApp(firebaseConfig);
+                    const auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        currentUser = cred.user;
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        currentUser = cred.user;
+                    }
+
+                    // Ruta estricta pública para que los espectadores vean el marcador y el en vivo
+                    liveDocRef = doc(db, "artifacts", appId, "public", "data", "futve_broadcast", "live_match");
+
+                    onSnapshot(liveDocRef, (snapshot) => {
+                        if (snapshot.exists() && !isBroadcasting) {
+                            applyRemoteState(snapshot.data());
+                        }
+                    }, (err) => {
+                        console.warn("Sincronización en espera:", err.message);
+                    });
+                }
+            } catch (e) {
+                console.warn("Modo local activo.");
+            }
+        }
+
+        // Publicar cambios de marcador o estado a todos los espectadores
+        async function publishState(includeFrame = false) {
+            matchState.updatedAt = Date.now();
+            const payload = { ...matchState };
+            if (!includeFrame) {
+                delete payload.frameData;
+            }
+
+            // 1. Enviar por canal local instantáneo
+            localChannel.postMessage(matchState);
+
+            // 2. Enviar a la nube si está disponible
+            if (db && liveDocRef && currentUser) {
+                try {
+                    await setDoc(liveDocRef, payload, { merge: true });
+                } catch (e) {
+                    // Ignorar errores de red temporales
+                }
+            }
+        }
+
+        // Aplicar el estado recibido a la pantalla del espectador
+        function applyRemoteState(data) {
+            matchState = { ...matchState, ...data };
+            updateScoreboardUI();
+
+            if (data.isLive) {
+                offlinePlaceholder.classList.add("hidden");
+                document.getElementById("streamStatusPill").textContent = "EN VIVO";
+                document.getElementById("streamStatusPill").className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white uppercase";
+
+                if (!isBroadcasting && data.frameData) {
+                    liveVideoElement.classList.add("hidden");
+                    virtualStreamCanvas.classList.add("hidden");
+                    remoteStreamFrame.src = data.frameData;
+                    remoteStreamFrame.classList.remove("hidden");
+                }
+            } else if (!isBroadcasting) {
+                remoteStreamFrame.classList.add("hidden");
+                offlinePlaceholder.classList.remove("hidden");
+                document.getElementById("streamStatusPill").textContent = "En Espera";
+                document.getElementById("streamStatusPill").className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 uppercase";
+            }
+        }
+
+        // Actualizar visualmente el marcador de la esquina superior izquierda
+        function updateScoreboardUI() {
+            document.getElementById("displayHomeName").textContent = matchState.homeName || "LOC";
+            document.getElementById("displayAwayName").textContent = matchState.awayName || "VIS";
+            document.getElementById("displayHomeScore").textContent = matchState.homeScore;
+            document.getElementById("displayAwayScore").textContent = matchState.awayScore;
+
+            const mins = String(Math.floor(matchState.seconds / 60)).padStart(2, "0");
+            const secs = String(matchState.seconds % 60).padStart(2, "0");
+            const timeStr = `${mins}:${secs}`;
+
+            document.getElementById("displayMatchTime").textContent = timeStr;
+            document.getElementById("adminTimerDisplay").textContent = timeStr;
+            document.getElementById("adminHomeScore").textContent = matchState.homeScore;
+            document.getElementById("adminAwayScore").textContent = matchState.awayScore;
+        }
+
+        // Navegación entre "Ver En Vivo" y "Grabar / Control"
+        window.switchSection = function(section) {
+            const tabViewer = document.getElementById("tabViewer");
+            const tabProducer = document.getElementById("tabProducer");
+            const producerSection = document.getElementById("producerSection");
+
+            if (section === "viewer") {
+                tabViewer.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-emerald-600 text-white shadow-sm cursor-pointer";
+                tabProducer.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5 cursor-pointer";
+                producerSection.classList.add("hidden");
+                producerSection.classList.remove("flex");
+            } else {
+                tabProducer.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-emerald-600 text-white shadow-sm flex items-center gap-1.5 cursor-pointer";
+                tabViewer.className = "px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-white cursor-pointer";
+                producerSection.classList.remove("hidden");
+                producerSection.classList.add("flex");
+
+                if (isUnlocked) {
+                    document.getElementById("passwordGate").classList.add("hidden");
+                    document.getElementById("unlockedStudio").classList.remove("hidden");
+                    document.getElementById("unlockedStudio").classList.add("grid");
+                } else {
+                    document.getElementById("passwordGate").classList.remove("hidden");
+                    document.getElementById("unlockedStudio").classList.add("hidden");
+                }
+            }
+        };
+
+        // Verificar contraseña (23450956)
+        window.verifyPassword = function(event) {
+            event.preventDefault();
+            const input = document.getElementById("passwordInput").value.trim();
+            const errorMsg = document.getElementById("passwordError");
+
+            if (input === ADMIN_PASSCODE) {
+                isUnlocked = true;
+                errorMsg.classList.add("hidden");
+                document.getElementById("passwordInput").value = "";
+                document.getElementById("lockIcon").classList.remove("text-amber-400");
+                document.getElementById("lockIcon").classList.add("text-emerald-300");
+
+                document.getElementById("passwordGate").classList.add("hidden");
+                document.getElementById("unlockedStudio").classList.remove("hidden");
+                document.getElementById("unlockedStudio").classList.add("grid");
+                showToast("Panel de grabación desbloqueado");
+            } else {
+                errorMsg.classList.remove("hidden");
+            }
+        };
+
+        window.lockPanel = function() {
+            isUnlocked = false;
+            document.getElementById("unlockedStudio").classList.add("hidden");
+            document.getElementById("unlockedStudio").classList.remove("grid");
+            document.getElementById("passwordGate").classList.remove("hidden");
+            showToast("Panel bloqueado");
+        };
+
+        // Iniciar o detener cámara de transmisión en vivo
+        window.toggleBroadcastCamera = async function() {
+            if (isBroadcasting) {
+                stopBroadcast();
+                return;
+            }
+
+            try {
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: facingMode },
+                    audio: true
+                });
+                isVirtualCam = false;
+                liveVideoElement.srcObject = mediaStream;
+                liveVideoElement.onloadedmetadata = () => {
+                    liveVideoElement.play();
+                    startLiveCompositor();
+                };
+            } catch (err) {
+                // Si el entorno bloquea cámara hardware o no hay cámara, activar señal virtual de prueba
+                startVirtualBroadcast();
+            }
+        };
+
+        function startVirtualBroadcast() {
+            isVirtualCam = true;
+            virtualStreamCanvas.width = 1280;
+            virtualStreamCanvas.height = 720;
+            const vCtx = virtualStreamCanvas.getContext("2d");
+            let t = 0;
+
+            function drawField() {
+                if (!isBroadcasting || !isVirtualCam) return;
+                t++;
+                // Césped de estadio simulado
+                vCtx.fillStyle = "#064e3b";
+                vCtx.fillRect(0, 0, 1280, 720);
+                vCtx.fillStyle = "#047857";
+                for (let i = 0; i < 1280; i += 160) {
+                    vCtx.fillRect(i, 0, 80, 720);
+                }
+                // Líneas de cancha
+                vCtx.strokeStyle = "rgba(255,255,255,0.65)";
+                vCtx.lineWidth = 4;
+                vCtx.strokeRect(60, 50, 1160, 620);
+                vCtx.beginPath();
+                vCtx.moveTo(640, 50);
+                vCtx.lineTo(640, 670);
+                vCtx.stroke();
+                vCtx.beginPath();
+                vCtx.arc(640, 360, 90, 0, Math.PI * 2);
+                vCtx.stroke();
+
+                // Balón en movimiento
+                const bx = 640 + Math.sin(t * 0.03) * 320;
+                const by = 360 + Math.cos(t * 0.04) * 160;
+                vCtx.fillStyle = "#ffffff";
+                vCtx.beginPath();
+                vCtx.arc(bx, by, 14, 0, Math.PI * 2);
+                vCtx.fill();
+
+                vCtx.fillStyle = "rgba(255,255,255,0.85)";
+                vCtx.font = "600 22px Inter, sans-serif";
+                vCtx.textAlign = "center";
+                vCtx.fillText("SEÑAL EN VIVO (MODO CÁMARA VIRTUAL)", 640, 635);
+
+                requestAnimationFrame(drawField);
+            }
+
+            isBroadcasting = true;
+            drawField();
+            startLiveCompositor();
+            showToast("Cámara virtual en vivo iniciada");
+        }
+
+        // Mezcla el video con el marcador de la esquina superior izquierda para grabar y emitir
+        function startLiveCompositor() {
+            isBroadcasting = true;
+            matchState.isLive = true;
+
+            offlinePlaceholder.classList.add("hidden");
+            remoteStreamFrame.classList.add("hidden");
+
+            if (isVirtualCam) {
+                liveVideoElement.classList.add("hidden");
+                virtualStreamCanvas.classList.remove("hidden");
+            } else {
+                virtualStreamCanvas.classList.add("hidden");
+                liveVideoElement.classList.remove("hidden");
+            }
+
+            document.getElementById("btnStartCamText").textContent = "Detener Transmisión";
+            document.getElementById("btnStartCam").classList.replace("bg-indigo-600", "bg-slate-700");
+            document.getElementById("btnFlipCam").disabled = isVirtualCam;
+            document.getElementById("btnRecordLive").disabled = false;
+            document.getElementById("streamStatusPill").textContent = "EN VIVO";
+            document.getElementById("streamStatusPill").className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-600 text-white uppercase";
+
+            const ctx = compositorCanvas.getContext("2d");
+
+            function renderCompositeFrame() {
+                if (!isBroadcasting) return;
+
+                const source = isVirtualCam ? virtualStreamCanvas : liveVideoElement;
+                ctx.drawImage(source, 0, 0, 1280, 720);
+
+                // Dibujar el marcador de goles en la esquina superior izquierda del video grabado/transmitido
+                drawScoreboardOnCanvas(ctx);
+
+                compositorAnimId = requestAnimationFrame(renderCompositeFrame);
+            }
+            renderCompositeFrame();
+
+            // Enviar fotogramas ligeros a espectadores remotos cada 800ms
+            frameBroadcastInterval = setInterval(() => {
+                if (!isBroadcasting) return;
+                matchState.frameData = compositorCanvas.toDataURL("image/jpeg", 0.45);
+                publishState(true);
+            }, 800);
+
+            publishState(false);
+        }
+
+        // Dibuja el marcador en la esquina superior izquierda dentro del canvas de grabación
+        function drawScoreboardOnCanvas(ctx) {
+            const x = 28;
+            const y = 28;
+            const h = 48;
+
+            ctx.save();
+            // Fondo oscuro del marcador
+            ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+            ctx.beginPath();
+            ctx.roundRect(x, y, 360, h, 10);
+            ctx.fill();
+
+            // Badge VIVO rojo
+            ctx.fillStyle = "#e11d48";
+            ctx.beginPath();
+            ctx.roundRect(x, y, 56, h, [10, 0, 0, 10]);
+            ctx.fill();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "800 13px Inter, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("VIVO", x + 28, y + 29);
+
+            // Equipo Local
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "700 16px Inter, sans-serif";
+            ctx.fillText(matchState.homeName, x + 95, y + 30);
+
+            // Caja blanca de goles
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(x + 132, y, 82, h);
+
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "700 22px Oswald, sans-serif";
+            ctx.fillText(`${matchState.homeScore} - ${matchState.awayScore}`, x + 173, y + 32);
+
+            // Equipo Visitante
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "700 16px Inter, sans-serif";
+            ctx.fillText(matchState.awayName, x + 250, y + 30);
+
+            // Tiempo
+            const mins = String(Math.floor(matchState.seconds / 60)).padStart(2, "0");
+            const secs = String(matchState.seconds % 60).padStart(2, "0");
+            ctx.fillStyle = "#34d399";
+            ctx.font = "700 15px monospace";
+            ctx.fillText(`${mins}:${secs}`, x + 322, y + 30);
+            ctx.restore();
+        }
+
+        function stopBroadcast() {
+            if (isRecording) toggleRecording();
+            isBroadcasting = false;
+            isVirtualCam = false;
+            matchState.isLive = false;
+            matchState.frameData = null;
+
+            if (compositorAnimId) cancelAnimationFrame(compositorAnimId);
+            if (frameBroadcastInterval) clearInterval(frameBroadcastInterval);
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(t => t.stop());
+                mediaStream = null;
+            }
+
+            liveVideoElement.classList.add("hidden");
+            virtualStreamCanvas.classList.add("hidden");
+            offlinePlaceholder.classList.remove("hidden");
+
+            document.getElementById("btnStartCamText").textContent = "Iniciar Cámara En Vivo";
+            document.getElementById("btnStartCam").classList.replace("bg-slate-700", "bg-indigo-600");
+            document.getElementById("btnFlipCam").disabled = true;
+            document.getElementById("btnRecordLive").disabled = true;
+            document.getElementById("streamStatusPill").textContent = "En Espera";
+            document.getElementById("streamStatusPill").className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-800 text-slate-400 uppercase";
+
+            publishState(true);
+            showToast("Transmisión detenida");
+        }
+
+        window.flipBroadcastCamera = async function() {
+            if (isVirtualCam || !isBroadcasting) return;
+            facingMode = facingMode === "environment" ? "user" : "environment";
+            if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: facingMode },
+                audio: true
+            });
+            liveVideoElement.srcObject = mediaStream;
+            liveVideoElement.play();
+        };
+
+        // Grabar el en vivo con el marcador incluido en la esquina
+        window.toggleRecording = function() {
+            if (!isBroadcasting) return;
+
+            if (!isRecording) {
+                recordedChunks = [];
+                const canvasStream = compositorCanvas.captureStream(30);
+
+                // Añadir audio del micrófono si está disponible
+                if (mediaStream && mediaStream.getAudioTracks().length > 0) {
+                    canvasStream.addTrack(mediaStream.getAudioTracks()[0]);
+                }
+
+                try {
+                    mediaRecorder = new MediaRecorder(canvasStream, { mimeType: "video/webm" });
+                } catch (e) {
+                    mediaRecorder = new MediaRecorder(canvasStream);
+                }
+
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data.size > 0) recordedChunks.push(e.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: "video/webm" });
+                    const url = URL.createObjectURL(blob);
+                    const downloadLink = document.getElementById("downloadVideoLink");
+                    downloadLink.href = url;
+                    document.getElementById("downloadRecordingBox").classList.remove("hidden");
+                    document.getElementById("downloadRecordingBox").classList.add("flex");
+                };
+
+                mediaRecorder.start();
+                isRecording = true;
+                recSeconds = 0;
+
+                document.getElementById("btnRecordText").textContent = "Detener Grabación";
+                document.getElementById("recordingIndicator").classList.remove("hidden");
+                document.getElementById("recordingIndicator").classList.add("flex");
+                document.getElementById("downloadRecordingBox").classList.add("hidden");
+
+                recTimerInterval = setInterval(() => {
+                    recSeconds++;
+                    const m = String(Math.floor(recSeconds / 60)).padStart(2, "0");
+                    const s = String(recSeconds % 60).padStart(2, "0");
+                    document.getElementById("recTimerText").textContent = `REC ${m}:${s}`;
+                }, 1000);
+
+                showToast("Grabando transmisión en vivo...");
+            } else {
+                mediaRecorder.stop();
+                isRecording = false;
+                clearInterval(recTimerInterval);
+                document.getElementById("btnRecordText").textContent = "Grabar En Vivo";
+                document.getElementById("recordingIndicator").classList.add("hidden");
+                document.getElementById("recordingIndicator").classList.remove("flex");
+                showToast("Grabación guardada y lista para descargar");
+            }
+        };
+
+        // Funciones del Marcador de Goles
+        window.changeGoals = function(team, delta) {
+            if (team === "home") {
+                matchState.homeScore = Math.max(0, matchState.homeScore + delta);
+            } else {
+                matchState.awayScore = Math.max(0, matchState.awayScore + delta);
+            }
+            updateScoreboardUI();
+            publishState(false);
+        };
+
+        window.syncScoreboardFromInputs = function() {
+            matchState.homeName = document.getElementById("inputHomeName").value.toUpperCase() || "LOC";
+            matchState.awayName = document.getElementById("inputAwayName").value.toUpperCase() || "VIS";
+            updateScoreboardUI();
+            publishState(false);
+        };
+
+        window.toggleMatchClock = function() {
+            matchState.clockRunning = !matchState.clockRunning;
+            const btn = document.getElementById("btnToggleClock");
+
+            if (matchState.clockRunning) {
+                btn.textContent = "Pausar Reloj";
+                btn.classList.replace("bg-emerald-600", "bg-amber-600");
+                clockInterval = setInterval(() => {
+                    matchState.seconds++;
+                    updateScoreboardUI();
+                    if (matchState.seconds % 5 === 0) publishState(false);
+                }, 1000);
+            } else {
+                btn.textContent = "Reanudar Reloj";
+                btn.classList.replace("bg-amber-600", "bg-emerald-600");
+                clearInterval(clockInterval);
+                publishState(false);
+            }
+        };
+
+        window.resetMatchClock = function() {
+            matchState.seconds = 0;
+            updateScoreboardUI();
+            publishState(false);
+        };
+
+        window.resetMatch = function() {
+            matchState.homeScore = 0;
+            matchState.awayScore = 0;
+            matchState.seconds = 0;
+            updateScoreboardUI();
+            publishState(false);
+            showToast("Marcador reiniciado a 0 - 0");
+        };
+
+        function showToast(msg) {
+            const toast = document.getElementById("toastNotification");
+            document.getElementById("toastText").textContent = msg;
+            toast.classList.remove("hidden");
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add("hidden");
+            }, 3000);
+        }
+
+        // Inicializar al cargar
+        updateScoreboardUI();
+        initCloudSync();
+    </script>
+</body>
+</html>
